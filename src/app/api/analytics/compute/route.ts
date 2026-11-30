@@ -2,8 +2,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import {
   startOfWeek, endOfWeek, subWeeks,
-  startOfMonth, endOfMonth, subMonths,
-  startOfYear, endOfYear, subYears,
+  startOfMonth, subMonths,
+  startOfYear,
   format, subDays
 } from 'date-fns'
 
@@ -29,20 +29,20 @@ export async function POST(req: NextRequest) {
       periodStart = startOfWeek(subWeeks(now, 1), { weekStartsOn: 1 })
       break
     case 'month':
-      periodStart = startOfMonth(subMonths(now, 1))
-      periodEnd = endOfMonth(subMonths(now, 1))
+      periodEnd = now
+      periodStart = startOfMonth(now)
       break
     case '3m':
-      periodEnd = endOfMonth(subMonths(now, 1))
-      periodStart = startOfMonth(subMonths(now, 3))
+      periodEnd = now
+      periodStart = startOfMonth(subMonths(now, 2))
       break
     case '6m':
-      periodEnd = endOfMonth(subMonths(now, 1))
-      periodStart = startOfMonth(subMonths(now, 6))
+      periodEnd = now
+      periodStart = startOfMonth(subMonths(now, 5))
       break
     case 'year':
-      periodStart = startOfYear(subYears(now, 1))
-      periodEnd = endOfYear(subYears(now, 1))
+      periodEnd = now
+      periodStart = startOfYear(now)
       break
     default:
       return NextResponse.json({ error: 'Invalid period_type' }, { status: 400 })
@@ -136,7 +136,7 @@ export async function POST(req: NextRequest) {
   items?: any[] 
 }[] = []
 
-  // 6a. Below Your Shop Average — NO fixed 15%. Benchmark = this shop's own average this period.
+  // 6a. Below Your Shop's Average Profit — NO fixed 15%. Benchmark = this shop's own average this period.
   // Grouped by product so a product shows ONCE, not once per sale.
   const lowProfitItemDetails: {
     name: string
@@ -189,8 +189,8 @@ export async function POST(req: NextRequest) {
     lowProfitItemDetails.sort((a, b) => b.total_loss - a.total_loss)
 
     profit_leaks.push({
-      item: 'Below Your Shop Average',
-      reason: `${lowProfitItemDetails.length} products sold below your shop average of ${profitOnEachSale.toFixed(1)}% profit on each sale. They still made profit - just less than your average.`,
+      item: "Below Your Shop's Average Profit",
+      reason: `${lowProfitItemDetails.length} products sold below your shop's average of ${profitOnEachSale.toFixed(1)}% profit on each sale. They still made profit - just less than your average.`,
       loss_naira: Math.round(lowProfitLoss),
       items: lowProfitItemDetails.slice(0, 20)
     })
@@ -259,7 +259,7 @@ Data for ${periodLabel}:
 - Extra profit possible if below-average products reached your shop average: ₦${opportunity_value.toLocaleString()}
 
 Task 1: Write "ceo_briefing" in 4 sentences. Explain money made, profit on each sale, top category, and one advice.
-Task 2: Write "insights" array with 1-2 items. Each needs message + impact_naira. Make message simple: "Sell more X because you make ₦Y profit on every ₦100 sold"
+Task 2: Write "insights" array with 1-2 items. Each needs message + impact_naira. For the top category, say it "brought in the most profit" and give its total profit in Naira for this period. Never say "highest return" and never rank a category by profit on every ₦100 sold.
 
 Return JSON only: {"ceo_briefing": "...", "insights": [{"message": "...", "impact_naira": 0}]}
 `
@@ -311,7 +311,7 @@ if (insights.length === 0) {
   if (category_profit.length > 0) {
     insights = [{
       type: 'category',
-      message: `${category_profit[0].category} gives you ₦${category_profit[0].naira_per_100} profit on every ₦100 sold. Keep it in stock.`,
+      message: `${category_profit[0].category} brought in the most profit ${periodLabel.toLowerCase()}: ₦${category_profit[0].profit.toLocaleString()} total profit. Keep it in stock.`,
       impact_naira: Math.round(category_profit[0].profit * 0.2)
     }]
   } else if (profit > 0) {

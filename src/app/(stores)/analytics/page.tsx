@@ -8,7 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
-  ArrowUpDown, AlertTriangle, OctagonAlert, HandCoins, Calculator, TrendingDown, ChevronDown, ChartNoAxesCombined,
+  ArrowUpDown, AlertTriangle, OctagonAlert, HandCoins, Calculator, TrendingDown, TrendingUp, ChevronDown, ChartNoAxesCombined,
   Gauge, NotebookPen, Calendar, Stethoscope, Check, Info
 } from 'lucide-react'
 import { format, startOfWeek, endOfWeek, subWeeks, startOfMonth, endOfMonth, subMonths, startOfYear, endOfYear, subYears } from 'date-fns'
@@ -490,7 +490,7 @@ export default function AnalyticsPage() {
                     )}
                     <div className="mt-4 p-3 bg-violet-50 rounded border-violet-100">
                       <p className="text-xs text-violet-700 text-center">
-                        <span className="font-semibold">CEO Tip:</span> {snapshot.category_profit[0]?.category} gives you the highest return. Stock more of it.
+                        <span className="font-semibold">CEO Tip:</span> {snapshot.category_profit[0]?.category} brought in the most profit: ₦{snapshot.category_profit[0]?.profit?.toLocaleString()} total profit. Keep it in stock.
                       </p>
                     </div>
                   </CardContent>
@@ -545,7 +545,7 @@ export default function AnalyticsPage() {
   <CardHeader className="border-b border-slate-200">
     <CardTitle className="text-lg font-semibold text-slate-900 text-center flex items-center justify-center gap-2">
       Where Your Profit Can Grow
-      <TrendingDown className="h-5 w-5 text-amber-600" />
+      <TrendingUp className="h-5 w-5 text-amber-600" />
     </CardTitle>
   </CardHeader>
   <CardContent className="p-6">
@@ -558,16 +558,17 @@ export default function AnalyticsPage() {
                 <AlertTriangle className="h-5 w-5 text-amber-600 mt-0.5" />
               </div>
               <div className="flex-1">
-                <div className="flex items-center justify-between">
-                  <p className="text-sm font-semibold text-slate-900">{leak.item}</p>
-                  {leak.items && leak.items.length > 0 && (
-                    <ChevronDown className="h-4 w-4 text-slate-500 transition-transform group-open:rotate-180" />
-                  )}
-                </div>
+                <p className="text-sm font-semibold text-slate-900">{leak.item}</p>
                 <p className="text-xs text-slate-600 mt-0.5">{leak.reason}</p>
                 <p className="text-xs text-amber-800 font-semibold mt-1">
                  For the selected period, your Total Missed Profit compared to Your Average Profit is: {formatNaira(leak.loss_naira)}
                 </p>
+                {leak.items && leak.items.length > 0 && (
+                  <p className="text-sm font-semibold text-blue-600 mt-2 text-center">
+                    <span className="group-open:hidden">Click To View ↓</span>
+                    <span className="hidden group-open:inline">Hide Details ↑</span>
+                  </p>
+                )}
               </div>
             </summary>
 
@@ -576,25 +577,25 @@ export default function AnalyticsPage() {
                 <p className="text-xs font-semibold text-slate-700 mb-3">
                   Top {leak.items.length} products below your average - still giving you profit, just less than your average:
                 </p>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-xs">
+                <div className="overflow-x-auto -mx-4 px-4">
+                  <table className="w-full min-w- text-xs">
                     <thead>
                       <tr className="border-b border-slate-200 text-left text-slate-600">
-                        <th className="pb-2 font-medium">Item</th>
-                        <th className="pb-2 font-medium text-right">Cost</th>
-                        <th className="pb-2 font-medium text-right">Price</th>
-                        <th className="pb-2 font-medium text-right">Qty</th>
-                        <th className="pb-2 font-medium text-right">Missed Profit</th>
+                        <th className="pb-2 pr-3 font-medium whitespace-nowrap">Item</th>
+                        <th className="pb-2 px-3 font-medium text-right whitespace-nowrap">Cost</th>
+                        <th className="pb-2 px-3 font-medium text-right whitespace-nowrap">Price</th>
+                        <th className="pb-2 px-3 font-medium text-right whitespace-nowrap">Qty</th>
+                        <th className="pb-2 pl-3 font-medium text-right whitespace-nowrap">Missed Profit</th>
                       </tr>
                     </thead>
                     <tbody>
                       {leak.items.map((item: any, itemIdx: number) => (
                         <tr key={itemIdx} className="border-b border-slate-100 last:border-0">
-                          <td className="py-2 pr-2 text-slate-900 font-medium">{item.name}</td>
-                          <td className="py-2 text-right text-slate-600">{formatNaira(item.cost_price)}</td>
-                          <td className="py-2 text-right text-slate-600">{formatNaira(item.unit_price)}</td>
-                          <td className="py-2 text-right text-slate-600">{item.quantity}</td>
-                          <td className="py-2 text-right text-amber-700 font-semibold">
+                          <td className="py-2 pr-3 text-slate-900 font-medium">{item.name}</td>
+                          <td className="py-2 px-3 text-right text-slate-600 whitespace-nowrap">{formatNaira(item.cost_price)}</td>
+                          <td className="py-2 px-3 text-right text-slate-600 whitespace-nowrap">{formatNaira(item.unit_price)}</td>
+                          <td className="py-2 px-3 text-right text-slate-600 whitespace-nowrap">{item.quantity}</td>
+                          <td className="py-2 pl-3 text-right text-amber-700 font-semibold whitespace-nowrap">
                             {formatNaira(item.total_loss)}
                           </td>
                         </tr>
@@ -614,7 +615,7 @@ export default function AnalyticsPage() {
         ))
       ) : (
         <div className="text-center py-8">
-          <TrendingDown className="h-8 w-8 mx-auto mb-2 text-emerald-500" />
+          <TrendingUp className="h-8 w-8 mx-auto mb-2 text-emerald-500" />
           <p className="text-sm font-semibold text-slate-900">All Products At or Above Your Average</p>
           <p className="text-xs text-slate-600 mt-1">Every product is pulling its weight this period. Keep it up.</p>
         </div>
