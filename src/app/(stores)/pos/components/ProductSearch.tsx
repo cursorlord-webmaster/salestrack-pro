@@ -66,6 +66,108 @@ export function ProductSearch() {
     setLoading(true)
     setStatusMessage(null)
 
+    // BARCODE SCAN — exact barcode match must auto-add, no list, no click
+    // A barcode is 8 to 14 digits only, e.g. 8901030895486
+    // A name search like "Milo" will never look like this, so this is safe
+    const isBarcodeLike = /^\d{8,14}$/.test(trimmed)
+
+    if (isBarcodeLike) {
+      // OFFLINE BARCODE — check cache first, no Supabase
+      if (!navigator.onLine) {
+        const store_id = localStorage.getItem('salestrack_store_id') || ''
+        const cached = await getProductsCache(store_id)
+        const found = (cached?.products || []).find(
+          (p: any) => (p.barcode || '') === trimmed && p.active !== false
+        )
+        if (!found) {
+          setResults([])
+          setStatusMessage("This barcode is not in your inventory")
+          setLoading(false)
+          return
+        }
+        if (found.quantity <= 0) {
+          setResults([])
+          setStatusMessage("The scanned product is currently out of stock")
+          setLoading(false)
+          return
+        }
+        addToCart({
+          productId: found.id,
+          name: found.name,
+          sku: found.sku || "",
+          price: Number(found.selling_price),
+          costPrice: Number(found.cost_price),
+          stock: found.quantity
+        })
+        toast.success(`Added ${found.name}`)
+        setSearch('')
+        setResults([])
+        setStatusMessage(null)
+        setLoading(false)
+        return
+      }
+
+      // ONLINE BARCODE — exact match only
+      // 1-SECOND GUARD: one squeeze = Qty 1. Ignore same barcode twice in 1 second.
+      const now = Date.now()
+      const lastScan = (globalThis as any).__lastBarcodeScan as { code: string; time: number } | undefined
+      if (lastScan && lastScan.code === trimmed && now - lastScan.time < 1000) {
+        setLoading(false)
+        return
+      }
+      ;(globalThis as any).__lastBarcodeScan = { code: trimmed, time: now }
+      const { data: { user } } = await supabase.auth.getUser()
+      if (!user) {
+        toast.error('Please log in again')
+        setLoading(false)
+        return
+      }
+      const { data: profile } = await supabase
+        .from('profiles')
+        .select('store_id')
+        .eq('id', user.id)
+        .maybeSingle()
+      if (!profile?.store_id) {
+        toast.error('Account not linked to a store')
+        setLoading(false)
+        return
+      }
+      const { data: barcodeData } = await supabase
+        .from('products')
+        .select('id, name, sku, barcode, selling_price, cost_price, quantity')
+        .eq('store_id', profile.store_id)
+        .eq('active', true)
+        .eq('barcode', trimmed)
+        .maybeSingle()
+
+      if (!barcodeData) {
+        setResults([])
+        setStatusMessage("This barcode is not in your inventory")
+        setLoading(false)
+        return
+      }
+      if (barcodeData.quantity <= 0) {
+        setResults([])
+        setStatusMessage("The scanned product is currently out of stock")
+        setLoading(false)
+        return
+      }
+      addToCart({
+        productId: barcodeData.id,
+        name: barcodeData.name,
+        sku: barcodeData.sku,
+        price: Number(barcodeData.selling_price),
+        costPrice: Number(barcodeData.cost_price),
+        stock: barcodeData.quantity
+      })
+      toast.success(`Added ${barcodeData.name}`)
+      setSearch('')
+      setResults([])
+      setStatusMessage(null)
+      setLoading(false)
+      return
+    }
+
     // OFFLINE FIRST — must be before ANY Supabase call, or getUser() throws Failed to fetch
     if (!navigator.onLine) {
       const store_id = localStorage.getItem('salestrack_store_id') || ''

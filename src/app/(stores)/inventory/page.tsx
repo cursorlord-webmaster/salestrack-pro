@@ -290,11 +290,26 @@ async function getOrCreateCategory(categoryName: string): Promise<string | null>
     const categoryName = formData.get('category') as string
     const categoryId = await getOrCreateCategory(categoryName)
 
+    // DUPLICATE BARCODE GUARD — Add: no two products can share one barcode
+    const newBarcode = ((formData.get('barcode') as string) || '').trim()
+    if (newBarcode) {
+      const { data: dup } = await supabase
+        .from('products')
+        .select('id, name')
+        .eq('store_id', storeId)
+        .eq('barcode', newBarcode)
+        .maybeSingle()
+      if (dup) {
+        toast.error(`This barcode already belongs to ${dup.name}`)
+        return
+      }
+    }
+
     const product = {
       store_id: storeId,
       name: formData.get('name') as string,
       category_id: categoryId,
-      barcode: formData.get('barcode') as string || null,
+      barcode: newBarcode || null,
       quantity: totalBaseUnits,
       minimum_stock: parseInt(formData.get('minimum_stock') as string) || 10,
       cost_price: unitCostPrice,
@@ -355,12 +370,28 @@ async function getOrCreateCategory(categoryName: string): Promise<string | null>
     const categoryName = formData.get('category') as string
     const categoryId = await getOrCreateCategory(categoryName)
 
+    // DUPLICATE BARCODE GUARD — Edit: allow own barcode, block another product's barcode
+    const newBarcode = ((formData.get('barcode') as string) || '').trim()
+    if (newBarcode) {
+      const { data: dup } = await supabase
+        .from('products')
+        .select('id, name')
+        .eq('store_id', storeId)
+        .eq('barcode', newBarcode)
+        .neq('id', selectedProduct.id)
+        .maybeSingle()
+      if (dup) {
+        toast.error(`This barcode already belongs to ${dup.name}`)
+        return
+      }
+    }
+
     // DO NOT touch quantity here — stock only moves via Adjust > Restock or Add Product
 
     const updated = {
       name: formData.get('name') as string,
       category_id: categoryId,
-      barcode: formData.get('barcode') as string || null,
+      barcode: newBarcode || null,
       quantity: selectedProduct.quantity,
       minimum_stock: parseInt(formData.get('minimum_stock') as string),
       cost_price: unitCostPrice,
@@ -900,22 +931,22 @@ if (loading) {
                 <div className="space-y-2">
                   <Label htmlFor="purchase_qty" className="text-slate-700 text-center block">Qty Bought *</Label>
                   <Input id="purchase_qty" name="purchase_qty" type="number" required defaultValue="1" className="bg-white border-slate-300 text-center" />
-                  <p className="text-xs text-slate-500 text-center">e.g. 10 cartons, bags</p>
+                  <p className="text-xs text-slate-500 text-center">e.g. 10 packs, boxes</p>
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="pack_name" className="text-slate-700 text-center block">Pack Name *</Label>
-                  <Input id="pack_name" name="pack_name" required defaultValue="carton" className="bg-white border-slate-300 text-center" />
-                  <p className="text-xs text-slate-500 text-center">e.g. carton, bag, crate</p>
+                  <Input id="pack_name" name="pack_name" required defaultValue="pack" className="bg-white border-slate-300 text-center" />
+                  <p className="text-xs text-slate-500 text-center">e.g. pack, box, bundle</p>
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="pack_size" className="text-slate-700 text-center block">Units Per Pack *</Label>
                   <Input id="pack_size" name="pack_size" type="number" required defaultValue="1" className="bg-white border-slate-300 text-center" />
-                  <p className="text-xs text-slate-500 text-center">e.g. 20 per carton</p>
+                  <p className="text-xs text-slate-500 text-center">e.g. 12 per pack</p>
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="pack_cost_price" className="text-slate-700 text-center block">Cost Per Pack *</Label>
                   <Input id="pack_cost_price" name="pack_cost_price" type="number" step="0.01" required className="bg-white border-slate-300 text-center" />
-                  <p className="text-xs text-slate-500 text-center">e.g. ₦3000/carton</p>
+                  <p className="text-xs text-slate-500 text-center">e.g. ₦3000/pack</p>
                 </div>
               </div>
 
@@ -935,17 +966,17 @@ if (loading) {
                       ))}
                     </SelectContent>
                   </Select>
-                  <p className="text-xs text-slate-500 text-center">e.g. piece, cup, kg</p>
+                  <p className="text-xs text-slate-500 text-center">e.g. unit, pack, set</p>
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="unit_selling_price" className="text-slate-700 text-center block">Price Per Unit *</Label>
                   <Input id="unit_selling_price" name="unit_selling_price" type="number" step="0.01" required className="bg-white border-slate-300 text-center" />
-                  <p className="text-xs text-slate-500 text-center">e.g. ₦200/piece</p>
+                  <p className="text-xs text-slate-500 text-center">e.g. ₦200/unit</p>
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="pack_selling_price" className="text-slate-700 text-center block">Price Per Pack</Label>
                   <Input id="pack_selling_price" name="pack_selling_price" type="number" step="0.01" defaultValue="0" className="bg-white border-slate-300 text-center" />
-                  <p className="text-xs text-slate-500 text-center">e.g. ₦4000/carton (0=disable)</p>
+                  <p className="text-xs text-slate-500 text-center">e.g. ₦4000/pack (0=disable)</p>
                 </div>
               </div>
 
@@ -996,7 +1027,7 @@ if (loading) {
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="category" className="text-slate-700 text-center block">Category *</Label>
-                  <Select name="category" required>
+                  <Select name="category" required defaultValue={selectedProduct?.category || undefined} key={selectedProduct?.id}>
                     <SelectTrigger className="bg-white border-slate-300">
                       <SelectValue placeholder="select item category" />
                     </SelectTrigger>
@@ -1031,22 +1062,22 @@ if (loading) {
                     required
                     className="bg-white border-slate-300 text-center"
                   />
-                  <p className="text-xs text-slate-500 text-center">e.g. 10 cartons</p>
+                  <p className="text-xs text-slate-500 text-center">e.g. 10 packs, boxes</p>
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="edit-pack_name" className="text-slate-700 text-center block">Pack Name *</Label>
-                  <Input id="edit-pack_name" name="pack_name" defaultValue={selectedProduct?.pack_name || 'carton'} required className="bg-white border-slate-300 text-center" />
-                  <p className="text-xs text-slate-500 text-center">carton, bag, crate</p>
+                  <Input id="edit-pack_name" name="pack_name" defaultValue={selectedProduct?.pack_name || 'pack'} required className="bg-white border-slate-300 text-center" />
+                  <p className="text-xs text-slate-500 text-center">e.g. pack, box, bundle</p>
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="edit-pack_size" className="text-slate-700 text-center block">Units Per Pack *</Label>
                   <Input id="edit-pack_size" name="pack_size" type="number" defaultValue={selectedProduct?.pack_size || 1} required className="bg-white border-slate-300 text-center" />
-                  <p className="text-xs text-slate-500 text-center">20 per carton</p>
+                  <p className="text-xs text-slate-500 text-center">e.g. 12 per pack</p>
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="edit-pack_cost_price" className="text-slate-700 text-center block">Cost Per Pack *</Label>
                   <Input id="edit-pack_cost_price" name="pack_cost_price" type="number" step="0.01" defaultValue={selectedProduct?.pack_cost_price || ''} required className="bg-white border-slate-300 text-center" />
-                  <p className="text-xs text-slate-500 text-center">₦3000/carton</p>
+                  <p className="text-xs text-slate-500 text-center">e.g. ₦3000/pack</p>
                 </div>
               </div>
 
@@ -1066,17 +1097,17 @@ if (loading) {
                       ))}
                     </SelectContent>
                   </Select>
-                  <p className="text-xs text-slate-500 text-center">piece, cup, kg</p>
+                  <p className="text-xs text-slate-500 text-center">e.g. unit, pack, set</p>
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="edit-unit_selling_price" className="text-slate-700 text-center block">Price Per Unit *</Label>
                   <Input id="edit-unit_selling_price" name="unit_selling_price" type="number" step="0.01" defaultValue={selectedProduct?.selling_price || ''} required className="bg-white border-slate-300 text-center" />
-                  <p className="text-xs text-slate-500 text-center">₦200/piece</p>
+                  <p className="text-xs text-slate-500 text-center">e.g. ₦200/unit</p>
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="edit-pack_selling_price" className="text-slate-700 text-center block">Price Per Pack</Label>
                   <Input id="edit-pack_selling_price" name="pack_selling_price" type="number" step="0.01" defaultValue={selectedProduct?.pack_selling_price || 0} className="bg-white border-slate-300 text-center" />
-                  <p className="text-xs text-slate-500 text-center">₦4000/carton (0=disable)</p>
+                  <p className="text-xs text-slate-500 text-center">e.g. ₦4000/pack (0=disable)</p>
                 </div>
               </div>
 
